@@ -71,6 +71,58 @@ npm run dev
 | 太阳能板 | `panel` | 太阳能板 | 板体编号、额定功率、清洁日期 |
 | 通信检查 | `commcheck` | 通信检查 | 检查时间、通信设备、信号质量 |
 
+## 供电检修闭环（B7 剧情）
+
+电源状态已有电压与太阳能板功率，新增「供电检修办理」入口：办理时可填写
+**电压阈值、功率阈值**（B7 用 11V / 15W），电压与功率必须取自**同一次采样**
+（一次提交成对读数），由 `app/services/repair_flow.py` 的纯规则 `judge_scope`
+判定检修范围并串起维修单、部件工单、隔离凭证、交接记录：
+
+- 只低一项只派对应部件：首测 `10V/20W` → 仅电压低 → 生成**电池检查**工单（未开工）；
+  复测 `12V/10W` → 仅功率低 → 生成**面板检查**工单（未开工）。
+- 两项都低才派**联合检修**；两项都不低不派工。
+- 每笔工单固化生成它的采样与检查范围；**已开工**的电池检查保留原依据，
+  新依据只更新维修单上关联的**未开工**单的依据索引与事件。
+- 现场员在维修单签署 B7 **通用隔离**凭证；签署隔离不会代替部件开工确认。
+- 隔离凭证只对**同一航标、本次未复电**状态有效：同航标接替班未复电时可
+  接用直接开工，也可由现场员**重办隔离**（再签一次）后开工；面板班走
+  **同一个开工入口**（`/takeover` 或 `/start`），交接记录注明实际依据
+  （复测 12V/10W → 面板检查）。
+- 登记 B7 **复电**后，复电前的隔离与 **B8 的隔离**（航标不一致）开工核验
+  均返回 `ok:false` 与核验码（`POWER_RESTORED` / `ISOLATION_BEACON_MISMATCH` 等），
+  工单保持未开工。
+
+前端入口：侧边栏「供电检修闭环」（`/repair-flow`，`RepairFlowView.vue`），
+电源状态 / 维修记录工作台页头也有跳转按钮；页面内含阈值办理表单、维修单
+工作流聚合（依据 / 工单 / 隔离 / 交接）、签署 / 重办 / 开工 / 复电弹窗与
+统一接手入口。
+
+后端接口（业务判断全部在服务层，路由只透传；规则拒绝统一返回
+`200 + {"ok": false, "message", "code"}`）：
+
+| 用途 | 主路径 | 兼容别名 / 通用动作 |
+| --- | --- | --- |
+| 阈值 + 同次采样办理 | `POST /api/power/repair-basis` | `/api/power/basis`、`/api/power/evaluate`、`/api/repair-flow/basis`、`/api/repair/basis`；`POST /api/power/{id}/actions` `{action:"供电检修办理", values:{...}}` |
+| 补录检查工单（含原依据） | `POST /api/repair-flow/orders` | `/api/repair/orders` |
+| 签署通用隔离 | `POST /api/maintenance/{id}/isolation/sign` | `/api/repair-flow/isolation/sign`、`/api/repair/isolation/sign`；维修单动作 `签署隔离` |
+| 重办隔离 | `POST /api/maintenance/{id}/isolation/reissue` | `/api/repair-flow/isolation/reissue`、`/api/repair/isolation/reissue`；动作 `重办隔离` |
+| 部件开工核验 | `POST /api/maintenance/{id}/start` | `/api/repair-flow/start`、`/api/repair/start`；动作 `开工`（带 `order_id/班组/isolation_id`） |
+| 同一开工入口（可重办） | `POST /api/maintenance/{id}/takeover` | `/api/repair-flow/takeover`、`/api/repair/takeover`；动作 `接手`，`reissue_signer` 非空时自动重办 |
+| 登记复电 | `POST /api/maintenance/{id}/restore` | `/api/repair-flow/restore`、`/api/repair/restore`；动作 `登记复电` |
+| 维修单工作流全貌 | `GET /api/maintenance/{id}/flow` | `GET /api/repair-flow/by-beacon/{beacon}`、`GET /api/repair/by-beacon/{beacon}` |
+
+闭环产物同时注册为通用模块，可经 `GET /api/repair_basis`、
+`/api/repair_order`、`/api/isolation`、`/api/handover` 查询；
+`GET /api/repair-flow/overview/summary` 返回计数。
+
+端到端验收脚本（标准库，按 B7 剧情断言 50 项规则）：
+
+```bash
+cd backend
+WORKBENCH_DB=/tmp/wb_verify.sqlite3 .venv/bin/uvicorn app.main:app --port 8012 &
+python3 /workspace/scripts/verify_b7_flow.py http://127.0.0.1:8012
+```
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。

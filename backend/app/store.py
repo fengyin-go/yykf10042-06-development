@@ -45,6 +45,28 @@ class Store:
             finally:
                 self.active.reset(token)
 
+    @contextmanager
+    def edit_many(self, modules):
+        """一个事务内同时读写多个模块集合，供跨模块业务闭环使用。
+
+        yield 的是 {module: records} 实时列表字典；退出时统一写回，
+        任一环节异常都会随连接关闭回滚。
+        """
+        names = list(dict.fromkeys(modules))
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            snapshots = {name: self.read(db, name) for name in names}
+            token = self.active.set(("multi", db, snapshots))
+            try:
+                yield snapshots
+                for name, records in snapshots.items():
+                    db.execute(
+                        "UPDATE modules SET records=? WHERE name=?",
+                        (json.dumps(records, ensure_ascii=False), name),
+                    )
+            finally:
+                self.active.reset(token)
+
     @staticmethod
     def read(db, module):
         row = db.execute(

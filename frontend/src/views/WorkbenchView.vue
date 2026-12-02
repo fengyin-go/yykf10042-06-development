@@ -6,6 +6,14 @@
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
       <div class="page-actions">
+        <RouterLink
+          v-if="meta.key === 'power' || meta.key === 'maintenance'"
+          class="btn primary"
+          data-testid="open-repair-flow"
+          to="/repair-flow"
+        >
+          {{ meta.key === 'power' ? '供电检修办理（填阈值判范围）' : '供电检修闭环工作流' }}
+        </RouterLink>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>

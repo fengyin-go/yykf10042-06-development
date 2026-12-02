@@ -22,6 +22,12 @@ from app.services.tower import TowerService
 from app.services.battery import BatteryService
 from app.services.panel import PanelService
 from app.services.commcheck import CommcheckService
+from app.services.flow_modules import (
+    RepairBasisService,
+    RepairOrderService,
+    IsolationService,
+    HandoverService,
+)
 
 SERVICES: dict[str, BaseModuleService] = {
     "beacon": BeaconService(),
@@ -44,6 +50,11 @@ SERVICES: dict[str, BaseModuleService] = {
     "battery": BatteryService(),
     "panel": PanelService(),
     "commcheck": CommcheckService(),
+    # 供电检修闭环产物（可走统一资源接口查询/登记）
+    "repair_basis": RepairBasisService(),
+    "repair_order": RepairOrderService(),
+    "isolation": IsolationService(),
+    "handover": HandoverService(),
 }
 
 

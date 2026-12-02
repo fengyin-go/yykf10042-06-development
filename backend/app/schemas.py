@@ -29,3 +29,6 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 工作流动作（如供电检修判定、签署/重办隔离、开工、复电登记）携带的
+    # 阈值、读数、班组、凭证等参数；普通状态动作可忽略。
+    values: dict[str, Any] = Field(default_factory=dict)

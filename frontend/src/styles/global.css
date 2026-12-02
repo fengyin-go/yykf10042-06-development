@@ -251,3 +251,12 @@ h2 {
     max-height: 90dvh;
   }
 }
+
+/* 以链接形式呈现的按钮（如工作台跳转供电检修闭环入口） */
+a.btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.4;
+}
